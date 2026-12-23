@@ -218,7 +218,9 @@
 
     function parseDamageValue(raw) {
       if (!raw || raw === '—' || raw === '-') return 0;
-      const first = String(raw).trim().toLowerCase().replace(/,/g, '').split(/\s*-\s*/)[0];
+      let t = String(raw).trim().toLowerCase();
+      t = /^\d+,\d{1,2}\s*[kmb]?$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, '');   // "1,8b" = 1.8b
+      const first = t.split(/\s*-\s*/)[0];
       const big = first.replace(/\s/g, '').match(/^([0-9]{7,})$/);
       if (big) return parseFloat(big[1]) / 1000000;            // e.g. 6 529 565 671 -> millions
       const m = first.match(/([0-9]*\.?[0-9]+)\s*([kmb])?/);
@@ -231,7 +233,7 @@
     }
     function prettyDamage(raw) {
       const r = String(raw || '').trim();
-      if (/^[0-9.]+\s*[kmb]\s*(-\s*[0-9.]+\s*[kmb])?$/i.test(r)) return r.replace(/\s/g, '');
+      if (/^[0-9.]+\s*[kmb]\s*(-\s*[0-9.]+\s*[kmb])?$/i.test(r)) return r.replace(/\s/g, '').toLowerCase();
       const v = parseDamageValue(r);
       if (!v) return '—';
       return v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, '') + 'b' : Math.round(v) + 'm';
@@ -268,37 +270,59 @@
 
     function buildLayout(rawPlayers) {
       const available = buildSlots();
-      const claim = (t) => {
+      const CENTRES = { 'BT 2': BT2_C, 'BT 1': BT1_C, 'SIN 1': SIN_C };
+      const dist = (s, c) => Math.hypot(s.c + 1 - c.x, s.r + 1 - c.y);
+
+      // Score a square for a player: lower is better.
+      //  1 trap  -> as close to it as possible.
+      //  2 traps -> EQUALLY far from both first (sit on the halfway line), then as close as possible.
+      //  3 traps -> equally far from all three.
+      const scoreFor = (centres) => (s) => {
+        if (centres.length === 1) return dist(s, centres[0]);
+        if (centres.length === 2) {
+          const d1 = dist(s, centres[0]), d2 = dist(s, centres[1]);
+          return Math.abs(d1 - d2) * 4 + (d1 + d2) / 2;
+        }
+        const ds = centres.map(q => dist(s, q));
+        return (Math.max(...ds) - Math.min(...ds)) * 4 + ds.reduce((t, v) => t + v, 0) / ds.length / 2;
+      };
+      const claim = (score) => {
         if (!available.length) return null;
-        let bi = 0, bd = Infinity;
-        available.forEach((s, i) => {
-          const d = Math.hypot(s.c + 1 - t.x, s.r + 1 - t.y);
-          if (d < bd) { bd = d; bi = i; }
-        });
+        let bi = 0, bs = Infinity;
+        available.forEach((s, i) => { const v = score(s); if (v < bs) { bs = v; bi = i; } });
         return available.splice(bi, 1)[0];
       };
-      const confirmed = rawPlayers.filter(p => p.confirmed).sort((a, b) => parseDamageValue(b.damage) - parseDamageValue(a.damage));
+
+      const info = (p) => {
+        if (!p.confirmed) return { names: [], zone: 'UNCONFIRMED · PENDING FORM', tag: 'Hive' };
+        const sl = p.slot, names = [];
+        if (sl === '20:30' || sl === 'BOTH' || sl === '20:30+SIN' || sl === 'BOTH+SIN') names.push('BT 2');
+        if (sl === '15:30' || sl === 'BOTH' || sl === '15:30+SIN' || sl === 'BOTH+SIN') names.push('BT 1');
+        if (sl.includes('SIN')) names.push('SIN 1');
+        const times = { '20:30': '20:30 UTC', '15:30': '15:30 UTC', 'BOTH': 'BOTH TIMES', '20:30+SIN': '20:30 UTC + SIN', '15:30+SIN': '15:30 UTC + SIN', 'BOTH+SIN': 'BOTH TIMES + SIN', 'SIN': 'SIN' }[sl];
+        const zone = names.length === 1 ? `${names[0]} ZONE · ${times}` : `BETWEEN ${names.join(' & ')} · ${times}`;
+        return { names, zone, tag: names.length === 1 ? names[0] : 'Between ' + names.join(' & ') };
+      };
+
+      // Players who use more than one trap choose first, so nobody crowds the halfway squares.
+      // Within each group, highest damage chooses first.
+      const byDamage = (a, b) => parseDamageValue(b.damage) - parseDamageValue(a.damage);
+      const confirmed = rawPlayers.filter(p => p.confirmed);
+      // Three-trap players choose very first: there is only one square that is equally far from all three traps.
+      const multi = confirmed.filter(p => info(p).names.length > 1).sort((a, b) => (info(b).names.length - info(a).names.length) || byDamage(a, b));
+      const single = confirmed.filter(p => info(p).names.length <= 1).sort(byDamage);
       const unconfirmed = rawPlayers.filter(p => !p.confirmed);
       const placed = [];
 
       const assign = (p) => {
-        let target = MID_C, zone = 'UNCONFIRMED · PENDING FORM', tag = 'Hive';
-        if (p.confirmed) {
-          const sl = p.slot, pts = [], names = [];
-          if (sl === '20:30' || sl === 'BOTH' || sl === '20:30+SIN' || sl === 'BOTH+SIN') { pts.push(BT2_C); names.push('BT 2'); }
-          if (sl === '15:30' || sl === 'BOTH' || sl === '15:30+SIN' || sl === 'BOTH+SIN') { pts.push(BT1_C); names.push('BT 1'); }
-          if (sl.includes('SIN')) { pts.push(SIN_C); names.push('SIN 1'); }
-          // Spot = the middle of whichever traps they chose
-          target = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
-          tag = names.length === 1 ? names[0] : 'Between ' + names.join(' & ');
-          const times = { '20:30': '20:30 UTC', '15:30': '15:30 UTC', 'BOTH': 'BOTH TIMES', '20:30+SIN': '20:30 UTC + SIN', '15:30+SIN': '15:30 UTC + SIN', 'BOTH+SIN': 'BOTH TIMES + SIN', 'SIN': 'SIN' }[sl];
-          zone = names.length === 1 ? `${names[0]} ZONE · ${times}` : `BETWEEN ${names.join(' & ')} · ${times}`;
-        }
-        const spot = claim(target);
+        const i = info(p);
+        const centres = i.names.length ? i.names.map(n => CENTRES[n]) : [MID_C];
+        const spot = claim(scoreFor(centres));
         if (!spot) return;
-        placed.push({ ...p, c: spot.c, r: spot.r, zoneLabel: zone, spotLabel: `${tag} · ${gameXY(spot.c, spot.r)}` });
+        placed.push({ ...p, c: spot.c, r: spot.r, zoneLabel: i.zone, spotLabel: `${i.tag} · ${gameXY(spot.c, spot.r)}` });
       };
-      confirmed.forEach(assign);
+      multi.forEach(assign);
+      single.forEach(assign);
       unconfirmed.forEach(assign);
       return placed;
     }
