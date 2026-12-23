@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NFG Bear Trap Hive Map</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root{--bg-obsidian:#070b14;--bg-hud:rgba(7,11,20,.94);--border-subtle:rgba(148,163,184,.18);--amber:#f59e0b;--cyan:#38bdf8;--emerald:#10b981}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background-color:var(--bg-obsidian);background-image:radial-gradient(circle at 50% 45%,#111b2e 0%,#070b14 74%);color:#f8fafc;font-family:'Inter',sans-serif}
+    .font-display{font-family:'Chakra Petch',sans-serif}
+    #hud{position:fixed;top:0;left:0;right:0;z-index:40;background:var(--bg-hud);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--border-subtle);padding:8px 12px;display:flex;flex-direction:column;gap:7px}
+    .pill-btn{font-family:'Chakra Petch',sans-serif;font-size:11px;font-weight:700;letter-spacing:.04em;padding:6px 8px;border-radius:8px;border:1px solid transparent;color:#94a3b8;background:transparent;cursor:pointer;transition:all .18s ease;white-space:nowrap}
+    .pill-btn:hover{color:#f8fafc}
+    .pill-btn.active-ALL{background:rgba(148,163,184,.2);border-color:rgba(203,213,225,.65);color:#fff}
+    .pill-btn.active-1530{background:rgba(245,158,11,.22);border-color:#f59e0b;color:#fde68a;box-shadow:0 0 12px rgba(245,158,11,.25)}
+    .pill-btn.active-2030{background:rgba(56,189,248,.22);border-color:#38bdf8;color:#bae6fd;box-shadow:0 0 12px rgba(56,189,248,.25)}
+    .pill-btn.active-BOTH{background:linear-gradient(135deg,rgba(245,158,11,.3),rgba(56,189,248,.3));border-color:#e2e8f0;color:#fff}
+    .pill-btn.active-SIN{background:rgba(16,185,129,.22);border-color:#10b981;color:#a7f3d0;box-shadow:0 0 12px rgba(16,185,129,.25)}
+    .pill-btn.active-view{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.75);color:#e0f2fe}
+    #viewport{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;perspective:1800px;user-select:none;-webkit-user-select:none}
+    #viewport.dragging{cursor:grabbing}
+    #map-stage{position:absolute;left:50%;top:50%;transform-origin:center center;background-image:linear-gradient(to right,rgba(148,163,184,.07) 1px,transparent 1px),linear-gradient(to bottom,rgba(148,163,184,.07) 1px,transparent 1px);background-size:44px 44px;border:1px solid rgba(148,163,184,.16);border-radius:16px;background-color:rgba(12,18,32,.55);will-change:transform;transition:transform .25s cubic-bezier(.22,1,.36,1)}
+    #map-stage.no-transition{transition:none}
+    .trap-tile{position:absolute;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:6;pointer-events:none;overflow:hidden}
+    .trap-tile.bt1{background:linear-gradient(150deg,rgba(245,158,11,.24),rgba(30,22,12,.94));border:2px solid rgba(245,158,11,.9);box-shadow:0 0 28px rgba(245,158,11,.28);color:#fde68a}
+    .trap-tile.bt2{background:linear-gradient(150deg,rgba(56,189,248,.24),rgba(12,24,38,.94));border:2px solid rgba(56,189,248,.9);box-shadow:0 0 28px rgba(56,189,248,.28);color:#bae6fd}
+    .trap-tile.sin1{background:linear-gradient(150deg,rgba(16,185,129,.24),rgba(10,30,24,.94));border:2px solid rgba(16,185,129,.9);box-shadow:0 0 28px rgba(16,185,129,.28);color:#a7f3d0}
+    .trap-paw{position:absolute;width:108px;height:108px;opacity:.24;pointer-events:none}
+    .spacer-tile{position:absolute;border-radius:6px;background:rgba(2,6,15,.85);border:1px solid rgba(71,85,105,.35);z-index:3;pointer-events:none}
+    .landmark-tile{position:absolute;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'Chakra Petch',sans-serif;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;z-index:4;pointer-events:none}
+    .landmark-tile.resource{background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.28);color:#cbd5e1}
+    .landmark-tile.lake{background:rgba(56,189,248,.18);border:1px solid rgba(56,189,248,.5);color:#bae6fd}
+    .landmark-tile.nfg{background:rgba(168,85,247,.18);border:1px solid rgba(192,132,252,.5);color:#e9d5ff}
+    .city-tile{position:absolute;width:84px;height:84px;border-radius:10px;padding:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;z-index:10;transition:transform .15s ease,opacity .2s ease,border-color .2s ease,box-shadow .2s ease}
+    .city-tile.unconfirmed{background:#151e2e;border:1.5px solid rgba(71,85,105,.5);color:#94a3b8}
+    .city-tile.slot-1530{background:linear-gradient(155deg,rgba(245,158,11,.28),rgba(15,23,42,.96));border:2px solid #f59e0b;color:#fffbeb;box-shadow:inset 0 0 10px rgba(245,158,11,.2)}
+    .city-tile.slot-2030{background:linear-gradient(155deg,rgba(56,189,248,.28),rgba(15,23,42,.96));border:2px solid #38bdf8;color:#f0f9ff;box-shadow:inset 0 0 10px rgba(56,189,248,.2)}
+    .city-tile.slot-BOTH{background:linear-gradient(135deg,rgba(245,158,11,.44) 0%,rgba(245,158,11,.44) 49%,rgba(56,189,248,.44) 51%,rgba(56,189,248,.44) 100%);border:2px solid #e2e8f0;color:#fff}
+    .city-tile.slot-SIN{background:linear-gradient(155deg,rgba(16,185,129,.28),rgba(15,23,42,.96));border:2px solid #10b981;color:#ecfdf5}
+    .city-tile.slot-1530_SIN{background:linear-gradient(135deg,rgba(245,158,11,.42) 0%,rgba(245,158,11,.42) 49%,rgba(16,185,129,.44) 51%,rgba(16,185,129,.44) 100%);border:2px solid #6ee7b7;color:#fff}
+    .city-tile.slot-2030_SIN{background:linear-gradient(135deg,rgba(56,189,248,.42) 0%,rgba(56,189,248,.42) 49%,rgba(16,185,129,.44) 51%,rgba(16,185,129,.44) 100%);border:2px solid #5eead4;color:#fff}
+    .city-tile.slot-BOTH_SIN{background:linear-gradient(135deg,rgba(245,158,11,.44) 0%,rgba(56,189,248,.42) 50%,rgba(16,185,129,.46) 100%);border:2px solid #f8fafc;color:#fff}
+    .city-tile:hover{z-index:25;transform:scale(1.06);border-color:#fff}
+    .city-tile.selected{z-index:30;transform:scale(1.09);border:2.5px solid #fff!important;box-shadow:0 0 0 2px rgba(245,158,11,.5),0 0 22px rgba(56,189,248,.55)!important}
+    .city-tile.dimmed{opacity:.14;pointer-events:none}
+    .city-name{font-size:10.5px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 2px;text-shadow:0 1px 2px rgba(0,0,0,.85)}
+    .city-dmg{margin-top:3px;font-family:'Chakra Petch',sans-serif;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:999px;background:rgba(2,6,23,.72);color:#e2e8f0}
+    .zoom-fab{width:40px;height:40px;border-radius:10px;background:rgba(15,23,42,.92);border:1px solid rgba(148,163,184,.3);color:#f8fafc;font-size:18px;font-weight:700;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);transition:border-color .15s ease,color .15s ease}
+    .zoom-fab:hover{border-color:#38bdf8;color:#bae6fd}
+    #playerCard{position:fixed;left:12px;right:12px;bottom:12px;max-width:370px;z-index:50;background:rgba(12,18,32,.97);border:1px solid rgba(245,158,11,.55);border-radius:16px;padding:15px;box-shadow:0 20px 44px rgba(0,0,0,.78);backdrop-filter:blur(14px);display:none}
+    #playerCard.open{display:block}
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="bear-paw" viewBox="0 0 120 120">
+        <path d="M22 39 C20 30, 23 21, 29 17 C27 25, 29 31, 31 37 Z" fill="currentColor" />
+        <path d="M44 26 C44 16, 47 8, 53 4 C51 12, 52 19, 54 25 Z" fill="currentColor" />
+        <path d="M70 25 C71 16, 75 8, 80 5 C77 13, 77 19, 78 26 Z" fill="currentColor" />
+        <path d="M92 39 C95 30, 99 24, 104 22 C100 29, 98 35, 97 41 Z" fill="currentColor" />
+        <ellipse cx="28" cy="54" rx="10" ry="14" transform="rotate(-14 28 54)" fill="currentColor" />
+        <ellipse cx="49" cy="40" rx="10.5" ry="15" transform="rotate(-5 49 40)" fill="currentColor" />
+        <ellipse cx="73" cy="41" rx="10.5" ry="15" transform="rotate(7 73 41)" fill="currentColor" />
+        <ellipse cx="93" cy="56" rx="10" ry="14" transform="rotate(17 93 56)" fill="currentColor" />
+        <path d="M60 58 C45 58, 39 71, 30 80 C21 89, 25 106, 40 107 C49 107, 54 102, 60 102 C66 102, 71 107, 80 107 C95 106, 99 89, 90 80 C81 71, 75 58, 60 58 Z" fill="currentColor" />
+      </symbol>
+    </defs>
+  </svg>
+
+  <header id="hud">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/45 flex items-center justify-center text-amber-400 shrink-0">
+          <svg width="22" height="22"><use href="#bear-paw" /></svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-display text-sm sm:text-base font-bold tracking-wide text-white truncate leading-tight">WHERE'S YOUR BEAR TRAP SPOT?</h1>
+          <p class="text-[11px] text-slate-400 truncate">NFG Alliance Hive &middot; Pinch &amp; Zoom<span id="liveStatus"></span></p>
+        </div>
+      </div>
+      <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 shrink-0" id="viewToggle">
+        <button type="button" class="pill-btn active-view" data-view="flat">FLAT</button>
+        <button type="button" class="pill-btn" data-view="angle">ANGLE</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800" id="slotFilter">
+      <button type="button" class="pill-btn active-ALL" data-slot="ALL">ALL</button>
+      <button type="button" class="pill-btn" data-slot="15:30">15:30 UTC</button>
+      <button type="button" class="pill-btn" data-slot="20:30">20:30 UTC</button>
+            <button type="button" class="pill-btn" data-slot="SIN">SIN</button>
+    </div>
+    <div class="flex items-center gap-2">
+      <select id="playerSelect" aria-label="Select Player" class="flex-1 bg-slate-950/90 text-slate-100 border border-slate-700/80 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold focus:outline-none focus:border-amber-400 cursor-pointer">
+        <option value="">Select Player...</option>
+      </select>
+      <button type="button" id="resetBtn" class="font-display text-xs font-bold tracking-wider px-4 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-200 hover:border-slate-500 cursor-pointer">RESET</button>
+    </div>
+  </header>
+
+  <main id="viewport"><div id="map-stage"></div></main>
+
+  <div class="fixed right-3 bottom-3 z-40 flex flex-col gap-2">
+    <button type="button" id="zoomInBtn" class="zoom-fab" aria-label="Zoom In">+</button>
+    <button type="button" id="zoomOutBtn" class="zoom-fab" aria-label="Zoom Out">&minus;</button>
+    <button type="button" id="fitBtn" class="zoom-fab" aria-label="Fit Map">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    </button>
+  </div>
+
+  <aside id="playerCard" aria-live="polite">
+    <div class="flex items-start justify-between gap-2 mb-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="cardDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <h2 id="cardName" class="font-display text-lg font-bold tracking-wide text-white leading-none">&mdash;</h2>
+        </div>
+        <p id="cardZone" class="font-display text-[11px] font-bold tracking-widest uppercase text-sky-400 mt-1.5">&mdash;</p>
+      </div>
+      <button type="button" id="cardClose" class="text-slate-400 hover:text-white text-xl leading-none px-1 cursor-pointer" aria-label="Close">&times;</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2.5 mb-3">
+      <div class="rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2.5">
+        <div class="text-[10px] font-semibold tracking-wider uppercase text-slate-400">BEST BEAR DAMAGE</div>
+        <div id="cardDamage" class="font-display text-base font-bold text-sky-300 mt-1">&mdash;</div>
+      </div>
+      <div class="rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2.5">
+        <div class="text-[10px] font-semibold tracking-wider uppercase text-slate-400">HIVE SPOT</div>
+        <div id="cardSpot" class="font-display text-xs sm:text-sm font-bold text-slate-100 mt-1 leading-snug">&mdash;</div>
+      </div>
+    </div>
+    <p class="text-[11px] text-slate-400 leading-relaxed border-t border-slate-800 pt-2.5">Need to change your time slot or damage? Resubmit updates via the NFG Bear Trap sign-up form.</p>
+  </aside>
+
+  <script>
+    // Paste your published Google Sheets CSV link (Form responses tab) between the quotes for LIVE data.
+    const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQHj-g9zzwDjKUA3JWSLAndozk7OpGl0943dlrDJ7xk7lO1fxWB_DbVcaCET1Ev9QsByNpoVFc35-6R/pub?gid=1047500336&single=true&output=csv';
+
+    // ===== GRID: built from the real NFG layout. 1 cell = 1 game tile. A city is 2x2, a trap is 3x3. =====
+    const CELL = 44, COLS = 30, ROWS = 24;
+    const STAGE_W = COLS * CELL, STAGE_H = ROWS * CELL;
+
+    // Game coordinates: the top-left tile of the square at column c, row r.
+    // Calibrated: Red Panda = X:542 Y:431, SeSe = X:554 Y:431.
+    const gameXY = (c, r) => `X:${542 + c - 9} Y:${428 - (r - 8)}`;
+
+    const TRAPS = [
+      { id: 'bt2',  title: 'BT 2',  sub: '20:30 UTC', c: 8,  r: 8,  w: 3, h: 3 },
+      { id: 'bt1',  title: 'BT 1',  sub: '15:30 UTC', c: 19, r: 8,  w: 3, h: 3 },
+      { id: 'sin1', title: 'SIN 1', sub: 'SIN ZONE',  c: 21, r: 19, w: 3, h: 3 }
+    ];
+
+    // The 1x1 banner/spacer squares from the layout
+    const SPACERS = [[7,0],[14,0],[21,0],[0,3],[29,4],[0,10],[7,7],[11,7],[18,7],[22,7],[7,11],[11,11],[18,11],[22,11],[29,11],[0,17],[5,20],[20,18],[24,18],[20,22],[24,22],[28,18]];
+
+    const LANDMARKS = [
+      { label: 'LAKE', c: 25, r: 0,  w: 5, h: 3, kind: 'lake' },
+      { label: 'IRON', c: 9,  r: 16, w: 2, h: 2, kind: 'resource' },
+      { label: 'NFG',  c: 9,  r: 21, w: 3, h: 3, kind: 'nfg' }
+    ];
+
+    // Every 2x2 city square, exactly as laid out (125 spots), by row then column
+    const rng = (a, b) => Array.from({ length: (b - a) / 2 + 1 }, (_, i) => a + 2 * i);
+    const LEFT = [1, 3, 5], EDGE = [23, 25, 27], MID = [12, 14, 16];
+    const WIDE = [0, 2, 4, 6, 8, 10, 18, 20, 22, 24, 26, 28];
+    const SLOT_ROWS = [
+      LEFT, rng(7, 21), [...LEFT, 23], rng(7, 21), [...LEFT, ...EDGE], rng(7, 21), [...LEFT, ...EDGE],
+      MID, [...LEFT, ...EDGE], MID, [...LEFT, ...EDGE], MID, WIDE, MID, WIDE, MID,
+      [1, 3, 5, 7, 18, 20, 22, 24, 26, 28], MID, [0, 2, 4, 6, 8, 10, 18, 25], MID, [18, 25], MID, [18, 25]
+    ];
+
+    // Built-in snapshot of the form (used until the live sheet loads)
+    const CONFIRMED_PLAYERS = [
+      { name: 'vikenti', damage: '8b-10b', slot: '20:30', confirmed: true },
+      { name: 'iamjw', damage: '4.8b', slot: '15:30', confirmed: true },
+      { name: 'Dark Angel', damage: '4.3b', slot: '20:30', confirmed: true },
+      { name: 'BadVani', damage: '4b', slot: '20:30', confirmed: true },
+      { name: 'RED PANDA', damage: '4b', slot: '20:30', confirmed: true },
+      { name: 'Koema_Jr', damage: '6.5b', slot: '20:30', confirmed: true },
+      { name: 'KIT', damage: '3.4b', slot: '20:30', confirmed: true },
+      { name: 'Neevilwtired', damage: '3.1b', slot: '15:30+SIN', confirmed: true },
+      { name: 'Fisio', damage: '3b', slot: '20:30', confirmed: true },
+      { name: 'trouble', damage: '2.6b', slot: '15:30', confirmed: true },
+      { name: 'Cossack UKR', damage: '2.5b', slot: 'BOTH', confirmed: true },
+      { name: 'MommyRed', damage: '2b', slot: '15:30', confirmed: true },
+      { name: 'NEMESIS', damage: '2b', slot: '15:30', confirmed: true },
+      { name: 'KINGOMAR', damage: '2b', slot: '15:30', confirmed: true },
+      { name: 'Lezley', damage: '1.5b', slot: '15:30', confirmed: true },
+      { name: 'BOSS', damage: '1b', slot: 'BOTH', confirmed: true }
+    ];
+
+    const UNCONFIRMED_NAMES = [
+      'Borek','Wingedbeast','Crazy Mad Heim','SeSe','McGregor','Chiefladyship','DEATH','marci_0627','MeowyDFluffy','Red_Beard','Zyrt','HELLRAISER',
+      'POP~','Depik','domef2','Drea','Ghostpeppr','3dgo','sleepyWhale','mini Mia','SOSA','SleepyFOG','CGraf','Kurdo','GALENA','Zard36',
+      'gviper','UAE','BeiBeii','NOROUH','War Gendut','Haexo','patkat','MOONN','Floki','#Syropek5','Fr3sh0ps','Sær','Bad Wolf Rose',
+      'Vlad Dracul','Ariel','Simmy Sims','DrFoxyLaLu','GRAVEYARD','SuperKitty','SomeDieYoung','Kbro','Loupapet','GathelMan','Cossack UKR','HAVOC',
+      'Selle','REAPER','KRAL','Great bear','Anubis','Koema_Jr','Hades','Vice','chowza','LORDLAMB','Scarface','Pharaonic','CompWizrd',
+      "A'varezda",'5zell','St1X','YSN','Moo~','Neevilwtired','OPETTTTT','Nangningnong','KIT','MorningWood','SUN STONE Egy','Izzy','Maungkumbang',
+      'Korayy','Nikola','Kos','trouble','Kurdo 2','Raisa','Tymek','kurama','BigMex','Spudulicious'
+    ];
+
+    let placedPlayers = [], activeSlot = 'ALL', viewMode = 'flat', selectedName = '';
+    let scale = 1, panX = 0, panY = 0;
+    const activePointers = new Map();
+    let downTile = null, dragDist = 0, downX = 0, downY = 0;
+    let dragStartX = 0, dragStartY = 0, pinchStartDist = 0, pinchStartScale = 1;
+
+    function buildSlots() {
+      const out = [];
+      SLOT_ROWS.forEach((cols, r) => cols.forEach(c => out.push({ c, r })));
+      return out;
+    }
+
+    function parseDamageValue(raw) {
+      if (!raw || raw === '—' || raw === '-') return 0;
+      const first = String(raw).trim().toLowerCase().replace(/,/g, '').split(/\s*-\s*/)[0];
+      const big = first.replace(/\s/g, '').match(/^([0-9]{7,})$/);
+      if (big) return parseFloat(big[1]) / 1000000;            // e.g. 6 529 565 671 -> millions
+      const m = first.match(/([0-9]*\.?[0-9]+)\s*([kmb])?/);
+      if (!m) return 0;
+      const num = parseFloat(m[1]);
+      if (m[2] === 'm') return num;
+      if (m[2] === 'k') return num / 1000;
+      if (!m[2] && num >= 20) return num;                       // bare 113 -> millions
+      return num * 1000;                                        // "b", or a small bare number like 2.5: billions
+    }
+    function prettyDamage(raw) {
+      const r = String(raw || '').trim();
+      if (/^[0-9.]+\s*[kmb]\s*(-\s*[0-9.]+\s*[kmb])?$/i.test(r)) return r.replace(/\s/g, '');
+      const v = parseDamageValue(r);
+      if (!v) return '—';
+      return v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, '') + 'b' : Math.round(v) + 'm';
+    }
+
+    function normalizeSlot(raw) {
+      const s = String(raw || '').toLowerCase();
+      const has15 = s.includes('15:30'), has20 = s.includes('20:30');
+      const hasBoth = s.includes('both') || (has15 && has20);
+      const hasSin = s.includes('sin');
+      if (hasSin && hasBoth) return 'BOTH+SIN';
+      if (hasSin && has15) return '15:30+SIN';
+      if (hasSin && has20) return '20:30+SIN';
+      if (hasSin) return 'SIN';
+      if (hasBoth) return 'BOTH';
+      if (has20) return '20:30';
+      if (has15) return '15:30';
+      return 'UNCONFIRMED';
+    }
+
+    function slotMatchesFilter(p, f) {
+      if (f === 'ALL') return true;
+      if (!p.confirmed) return false;
+      const s = p.slot;
+      if (f === '15:30') return s === '15:30' || s === 'BOTH' || s === '15:30+SIN' || s === 'BOTH+SIN';
+      if (f === '20:30') return s === '20:30' || s === 'BOTH' || s === '20:30+SIN' || s === 'BOTH+SIN';
+      if (f === 'BOTH') return s === 'BOTH' || s === 'BOTH+SIN';
+      if (f === 'SIN') return s.includes('SIN');
+      return true;
+    }
+
+    // Centres in tile units: BT2, BT1, shared corridor, SIN
+    const BT2_C = { x: 9.5, y: 9.5 }, BT1_C = { x: 20.5, y: 9.5 }, MID_C = { x: 15, y: 9.5 }, SIN_C = { x: 22.5, y: 20.5 };
+
+    function buildLayout(rawPlayers) {
+      const available = buildSlots();
+      const claim = (t) => {
+        if (!available.length) return null;
+        let bi = 0, bd = Infinity;
+        available.forEach((s, i) => {
+          const d = Math.hypot(s.c + 1 - t.x, s.r + 1 - t.y);
+          if (d < bd) { bd = d; bi = i; }
+        });
+        return available.splice(bi, 1)[0];
+      };
+      const confirmed = rawPlayers.filter(p => p.confirmed).sort((a, b) => parseDamageValue(b.damage) - parseDamageValue(a.damage));
+      const unconfirmed = rawPlayers.filter(p => !p.confirmed);
+      const placed = [];
+
+      const assign = (p) => {
+        let target = MID_C, zone = 'UNCONFIRMED · PENDING FORM', tag = 'Hive';
+        if (p.confirmed) {
+          const sl = p.slot, pts = [], names = [];
+          if (sl === '20:30' || sl === 'BOTH' || sl === '20:30+SIN' || sl === 'BOTH+SIN') { pts.push(BT2_C); names.push('BT 2'); }
+          if (sl === '15:30' || sl === 'BOTH' || sl === '15:30+SIN' || sl === 'BOTH+SIN') { pts.push(BT1_C); names.push('BT 1'); }
+          if (sl.includes('SIN')) { pts.push(SIN_C); names.push('SIN 1'); }
+          // Spot = the middle of whichever traps they chose
+          target = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+          tag = names.length === 1 ? names[0] : 'Between ' + names.join(' & ');
+          const times = { '20:30': '20:30 UTC', '15:30': '15:30 UTC', 'BOTH': 'BOTH TIMES', '20:30+SIN': '20:30 UTC + SIN', '15:30+SIN': '15:30 UTC + SIN', 'BOTH+SIN': 'BOTH TIMES + SIN', 'SIN': 'SIN' }[sl];
+          zone = names.length === 1 ? `${names[0]} ZONE · ${times}` : `BETWEEN ${names.join(' & ')} · ${times}`;
+        }
+        const spot = claim(target);
+        if (!spot) return;
+        placed.push({ ...p, c: spot.c, r: spot.r, zoneLabel: zone, spotLabel: `${tag} · ${gameXY(spot.c, spot.r)}` });
+      };
+      confirmed.forEach(assign);
+      unconfirmed.forEach(assign);
+      return placed;
+    }
+
+    function getDotStyle(p) {
+      if (!p.confirmed) return '#64748b';
+      const s = p.slot;
+      if (s === 'BOTH') return 'linear-gradient(135deg,#f59e0b 50%,#38bdf8 50%)';
+      if (s === '15:30+SIN') return 'linear-gradient(135deg,#f59e0b 50%,#10b981 50%)';
+      if (s === '20:30+SIN') return 'linear-gradient(135deg,#38bdf8 50%,#10b981 50%)';
+      if (s === 'BOTH+SIN') return 'linear-gradient(135deg,#f59e0b 33%,#38bdf8 66%,#10b981 100%)';
+      if (s === 'SIN') return '#10b981';
+      if (s === '20:30') return '#38bdf8';
+      return '#f59e0b';
+    }
+
+    const esc = (t) => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+    function renderMap() {
+      const stage = document.getElementById('map-stage');
+      stage.style.width = `${STAGE_W}px`;
+      stage.style.height = `${STAGE_H}px`;
+      stage.innerHTML = '';
+
+      SPACERS.forEach(([c, r]) => {
+        const el = document.createElement('div');
+        el.className = 'spacer-tile';
+        el.style.cssText = `left:${c * CELL + 4}px;top:${r * CELL + 4}px;width:${CELL - 8}px;height:${CELL - 8}px`;
+        stage.appendChild(el);
+      });
+
+      LANDMARKS.forEach(l => {
+        const el = document.createElement('div');
+        el.className = `landmark-tile ${l.kind}`;
+        el.style.cssText = `left:${l.c * CELL + 2}px;top:${l.r * CELL + 2}px;width:${l.w * CELL - 4}px;height:${l.h * CELL - 4}px`;
+        el.textContent = l.label;
+        stage.appendChild(el);
+      });
+
+      TRAPS.forEach(t => {
+        const el = document.createElement('div');
+        el.className = `trap-tile ${t.id}`;
+        el.style.cssText = `left:${t.c * CELL + 2}px;top:${t.r * CELL + 2}px;width:${t.w * CELL - 4}px;height:${t.h * CELL - 4}px`;
+        el.innerHTML = `<svg class="trap-paw"><use href="#bear-paw" /></svg><div class="relative z-10 text-center"><div class="font-display text-xl font-bold tracking-wider text-white">${t.title}</div><div class="font-display text-[10px] font-bold tracking-widest opacity-90">${t.sub}</div></div>`;
+        stage.appendChild(el);
+      });
+
+      placedPlayers.forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const slotCls = p.confirmed ? `slot-${p.slot.replace(':', '').replace('+', '_')}` : 'unconfirmed';
+        btn.className = `city-tile ${slotCls}`;
+        if (!slotMatchesFilter(p, activeSlot)) btn.classList.add('dimmed');
+        if (selectedName === p.name) btn.classList.add('selected');
+        btn.style.left = `${p.c * CELL + 2}px`;
+        btn.style.top = `${p.r * CELL + 2}px`;
+        btn.innerHTML = `<span class="city-name">${esc(p.name)}</span>${p.confirmed ? `<span class="city-dmg">${esc(p.damage)}</span>` : ''}`;
+        btn.dataset.name = p.name;
+        btn.addEventListener('click', (e) => { if (e.detail === 0) selectPlayer(p.name, true); }); // keyboard only; taps handled below
+        stage.appendChild(btn);
+      });
+
+      const sel = document.getElementById('playerSelect');
+      sel.innerHTML = '<option value="">Select Player...</option>';
+      [...placedPlayers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.name;
+        opt.textContent = p.name;
+        sel.appendChild(opt);
+      });
+      sel.value = selectedName;
+    }
+
+    function applyTransform(instant = false) {
+      const stage = document.getElementById('map-stage');
+      stage.classList.toggle('no-transition', instant);
+      const tilt = viewMode === 'angle' ? ' rotateX(24deg) rotateZ(-10deg)' : '';
+      stage.style.transform = `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px)) scale(${scale})${tilt}`;
+    }
+
+    function fitView() {
+      const hudH = document.getElementById('hud').offsetHeight || 140;
+      const availW = Math.max(window.innerWidth - 20, 260);
+      const availH = Math.max(window.innerHeight - hudH - 24, 240);
+      scale = Math.max(Math.min(availW / STAGE_W, availH / STAGE_H, 1.0), 0.2);
+      panX = 0;
+      panY = hudH * 0.45;
+      applyTransform(false);
+    }
+
+    function centerOnPlayer(p) {
+      const hudH = document.getElementById('hud').offsetHeight || 140;
+      scale = Math.max(scale, 0.95);
+      panX = (STAGE_W / 2 - (p.c + 1) * CELL) * scale;
+      panY = (STAGE_H / 2 - (p.r + 1) * CELL) * scale + hudH * 0.22;
+      applyTransform(false);
+    }
+
+    function selectPlayer(name, shouldCenter = false) {
+      const p = placedPlayers.find(x => x.name === name);
+      if (!p) return;
+      selectedName = p.name;
+      document.getElementById('cardDot').style.background = getDotStyle(p);
+      document.getElementById('cardName').textContent = p.name;
+      document.getElementById('cardZone').textContent = p.zoneLabel;
+      document.getElementById('cardDamage').textContent = p.confirmed ? p.damage : 'Pending';
+      document.getElementById('cardSpot').textContent = p.spotLabel;
+      document.getElementById('playerCard').classList.add('open');
+      if (shouldCenter) centerOnPlayer(p);
+      renderMap();
+    }
+
+    function closeCard() {
+      selectedName = '';
+      document.getElementById('playerCard').classList.remove('open');
+      renderMap();
+    }
+
+    // Proper CSV reader: handles quoted cells like "15:30 UTC, 20:30 UTC"
+    function csvRows(t) {
+      const rows = []; let row = [], cell = '', q = false;
+      for (let i = 0; i < t.length; i++) {
+        const ch = t[i];
+        if (q) {
+          if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+          else cell += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === ',') { row.push(cell); cell = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && t[i + 1] === '\n') i++;
+          row.push(cell); cell = '';
+          if (row.some(x => x.trim())) rows.push(row);
+          row = [];
+        } else cell += ch;
+      }
+      if (cell || row.length) { row.push(cell); if (row.some(x => x.trim())) rows.push(row); }
+      return rows;
+    }
+
+    function parseCSV(text) {
+      const all = csvRows(text);
+      if (all.length < 2) return [];
+      const h = all[0].map(x => x.trim().toLowerCase());
+      const nameIdx = h.findIndex(x => x.includes('name') || x.includes('player'));
+      const dmgIdx = h.findIndex(x => x.includes('damage') || x.includes('dmg'));
+      let slotIdx = h.findIndex(x => x.includes('slot') || x.includes('preferred'));
+      if (slotIdx === -1) slotIdx = h.findIndex(x => x.includes('time') && !x.includes('stamp'));
+      if (nameIdx === -1) return [];
+      return all.slice(1).map(c => {
+        const slot = slotIdx >= 0 ? normalizeSlot(c[slotIdx]) : 'UNCONFIRMED';
+        return { name: (c[nameIdx] || '').trim(), damage: dmgIdx >= 0 && c[dmgIdx] && c[dmgIdx].trim() ? prettyDamage(c[dmgIdx]) : '—', slot, confirmed: slot !== 'UNCONFIRMED' };
+      }).filter(r => r.name);
+    }
+
+    function getBakedRoster() {
+      const map = new Map();
+      UNCONFIRMED_NAMES.forEach(name => map.set(name.toLowerCase(), { name, damage: '—', slot: 'UNCONFIRMED', confirmed: false }));
+      CONFIRMED_PLAYERS.forEach(p => map.set(p.name.toLowerCase(), { ...p }));
+      return Array.from(map.values());
+    }
+
+    async function hydrateFromCSV() {
+      const status = (t) => { const el = document.getElementById('liveStatus'); if (el) el.textContent = t; };
+      if (!CSV_URL) return;
+      try {
+        const sep = CSV_URL.includes('?') ? '&' : '?';
+        const res = await fetch(`${CSV_URL}${sep}t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) { status(' · built-in list'); return; }
+        const rows = parseCSV(await res.text());
+        if (!rows.length) { status(' · built-in list'); return; }
+        const merged = new Map(getBakedRoster().map(p => [p.name.toLowerCase(), p]));
+        rows.forEach(r => merged.set(r.name.toLowerCase(), r)); // later rows = newer, so they win
+        placedPlayers = buildLayout(Array.from(merged.values()));
+        renderMap();
+        status(' · live');
+      } catch (_) { status(' · built-in list'); }
+    }
+
+    function setupPointerNavigation() {
+      const vp = document.getElementById('viewport');
+      vp.addEventListener('pointerdown', (e) => {
+        if (!activePointers.size) { downTile = e.target.closest('.city-tile'); dragDist = 0; downX = e.clientX; downY = e.clientY; }
+        vp.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) { dragStartX = e.clientX - panX; dragStartY = e.clientY - panY; vp.classList.add('dragging'); }
+        else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          pinchStartScale = scale;
+        }
+      });
+      vp.addEventListener('pointermove', (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) { dragDist = Math.max(dragDist, Math.hypot(e.clientX - downX, e.clientY - downY)); panX = e.clientX - dragStartX; panY = e.clientY - dragStartY; applyTransform(true); }
+        else if (activePointers.size === 2 && pinchStartDist > 0) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          scale = Math.min(Math.max(pinchStartScale * (dist / pinchStartDist), 0.2), 2.4);
+          applyTransform(true);
+        }
+      });
+      const endPointer = (e) => {
+        const wasTap = e.type === 'pointerup' && activePointers.size === 1 && dragDist < 8 && downTile;
+        activePointers.delete(e.pointerId);
+        if (wasTap) { const t = downTile; downTile = null; selectPlayer(t.dataset.name, true); }
+        if (activePointers.size === 1) { const pt = Array.from(activePointers.values())[0]; dragStartX = pt.x - panX; dragStartY = pt.y - panY; }
+        else if (activePointers.size === 0) { vp.classList.remove('dragging'); pinchStartDist = 0; }
+      };
+      vp.addEventListener('pointerup', endPointer);
+      vp.addEventListener('pointercancel', endPointer);
+      vp.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        scale = Math.min(Math.max(scale * (e.deltaY < 0 ? 1.1 : 0.9), 0.2), 2.4);
+        applyTransform(true);
+      }, { passive: false });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        placedPlayers = buildLayout(getBakedRoster());
+        renderMap();
+        fitView();
+        setupPointerNavigation();
+
+        document.querySelectorAll('#slotFilter .pill-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeSlot = btn.dataset.slot;
+            document.querySelectorAll('#slotFilter .pill-btn').forEach(b => b.classList.remove('active-ALL', 'active-1530', 'active-2030', 'active-BOTH', 'active-SIN'));
+            btn.classList.add(`active-${activeSlot.replace(':', '')}`);
+            renderMap();
+          });
+        });
+
+        document.querySelectorAll('#viewToggle .pill-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            viewMode = btn.dataset.view;
+            document.querySelectorAll('#viewToggle .pill-btn').forEach(b => b.classList.toggle('active-view', b.dataset.view === viewMode));
+            applyTransform(false);
+          });
+        });
+
+        document.getElementById('playerSelect').addEventListener('change', (e) => {
+          if (e.target.value) selectPlayer(e.target.value, true); else closeCard();
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+          activeSlot = 'ALL'; viewMode = 'flat'; selectedName = '';
+          document.getElementById('playerCard').classList.remove('open');
+          document.querySelectorAll('#slotFilter .pill-btn').forEach(b => {
+            b.classList.remove('active-ALL', 'active-1530', 'active-2030', 'active-BOTH', 'active-SIN');
+            if (b.dataset.slot === 'ALL') b.classList.add('active-ALL');
+          });
+          document.querySelectorAll('#viewToggle .pill-btn').forEach(b => b.classList.toggle('active-view', b.dataset.view === 'flat'));
+          renderMap();
+          fitView();
+        });
+
+        document.getElementById('cardClose').addEventListener('click', closeCard);
+        document.getElementById('zoomInBtn').addEventListener('click', () => { scale = Math.min(scale * 1.18, 2.4); applyTransform(false); });
+        document.getElementById('zoomOutBtn').addEventListener('click', () => { scale = Math.max(scale * 0.84, 0.2); applyTransform(false); });
+        document.getElementById('fitBtn').addEventListener('click', fitView);
+        window.addEventListener('resize', fitView);
+
+        hydrateFromCSV();
+      } catch (err) {
+        console.error('Map initialization error:', err);
+      }
+    });
+  </script>
+</body>
+</html>
