@@ -40,11 +40,11 @@
     .city-tile.unconfirmed{background:#151e2e;border:1.5px solid rgba(71,85,105,.5);color:#94a3b8}
     .city-tile.slot-1530{background:linear-gradient(155deg,rgba(245,158,11,.28),rgba(15,23,42,.96));border:2px solid #f59e0b;color:#fffbeb;box-shadow:inset 0 0 10px rgba(245,158,11,.2)}
     .city-tile.slot-2030{background:linear-gradient(155deg,rgba(56,189,248,.28),rgba(15,23,42,.96));border:2px solid #38bdf8;color:#f0f9ff;box-shadow:inset 0 0 10px rgba(56,189,248,.2)}
-    .city-tile.slot-BOTH{background:linear-gradient(135deg,rgba(245,158,11,.44) 0%,rgba(245,158,11,.44) 49%,rgba(56,189,248,.44) 51%,rgba(56,189,248,.44) 100%);border:2px solid #e2e8f0;color:#fff}
+    .city-tile.slot-BOTH{border:2px solid transparent;color:#fff;background:linear-gradient(135deg,rgba(245,158,11,.44) 0%,rgba(245,158,11,.44) 49%,rgba(56,189,248,.44) 51%,rgba(56,189,248,.44) 100%) padding-box,linear-gradient(#0c1220,#0c1220) padding-box,linear-gradient(135deg,#f59e0b 0%,#f59e0b 49%,#38bdf8 51%,#38bdf8 100%) border-box}
     .city-tile.slot-SIN{background:linear-gradient(155deg,rgba(16,185,129,.28),rgba(15,23,42,.96));border:2px solid #10b981;color:#ecfdf5}
-    .city-tile.slot-1530_SIN{background:linear-gradient(135deg,rgba(245,158,11,.42) 0%,rgba(245,158,11,.42) 49%,rgba(16,185,129,.44) 51%,rgba(16,185,129,.44) 100%);border:2px solid #6ee7b7;color:#fff}
-    .city-tile.slot-2030_SIN{background:linear-gradient(135deg,rgba(56,189,248,.42) 0%,rgba(56,189,248,.42) 49%,rgba(16,185,129,.44) 51%,rgba(16,185,129,.44) 100%);border:2px solid #5eead4;color:#fff}
-    .city-tile.slot-BOTH_SIN{background:linear-gradient(135deg,rgba(245,158,11,.44) 0%,rgba(56,189,248,.42) 50%,rgba(16,185,129,.46) 100%);border:2px solid #f8fafc;color:#fff}
+    .city-tile.slot-1530_SIN{border:2px solid transparent;color:#fff;background:linear-gradient(135deg,rgba(245,158,11,.42) 0%,rgba(245,158,11,.42) 49%,rgba(16,185,129,.44) 51%,rgba(16,185,129,.44) 100%) padding-box,linear-gradient(#0c1220,#0c1220) padding-box,linear-gradient(135deg,#f59e0b 0%,#f59e0b 49%,#10b981 51%,#10b981 100%) border-box}
+    .city-tile.slot-2030_SIN{border:2px solid transparent;color:#fff;background:linear-gradient(135deg,rgba(56,189,248,.42) 0%,rgba(56,189,248,.42) 49%,rgba(16,185,129,.44) 51%,rgba(16,185,129,.44) 100%) padding-box,linear-gradient(#0c1220,#0c1220) padding-box,linear-gradient(135deg,#38bdf8 0%,#38bdf8 49%,#10b981 51%,#10b981 100%) border-box}
+    .city-tile.slot-BOTH_SIN{border:2px solid transparent;color:#fff;background:linear-gradient(135deg,rgba(245,158,11,.44) 0%,rgba(56,189,248,.42) 50%,rgba(16,185,129,.46) 100%) padding-box,linear-gradient(#0c1220,#0c1220) padding-box,linear-gradient(135deg,#f59e0b 0%,#38bdf8 50%,#10b981 100%) border-box}
     .city-tile:hover{z-index:25;transform:scale(1.06);border-color:#fff}
     .city-tile.selected{z-index:30;transform:scale(1.09);border:2.5px solid #fff!important;box-shadow:0 0 0 2px rgba(245,158,11,.5),0 0 22px rgba(56,189,248,.55)!important}
     .city-tile.dimmed{opacity:.14;pointer-events:none}
@@ -104,6 +104,7 @@
   </header>
 
   <main id="viewport"><div id="map-stage"></div></main>
+  <div id="loading" class="fixed inset-0 z-30 flex items-center justify-center pointer-events-none" style="display:none"><div class="font-display text-xs font-bold tracking-widest text-slate-400">LOADING LATEST SIGN-UPS…</div></div>
 
   <div class="fixed right-3 bottom-3 z-40 flex flex-col gap-2">
     <button type="button" id="zoomInBtn" class="zoom-fab" aria-label="Zoom In">+</button>
@@ -484,21 +485,39 @@
       return Array.from(map.values());
     }
 
+    // Returns true if the live sheet was read, false if we should use the built-in list.
     async function hydrateFromCSV() {
       const status = (t) => { const el = document.getElementById('liveStatus'); if (el) el.textContent = t; };
-      if (!CSV_URL) return;
+      if (!CSV_URL) return false;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 10000);
       try {
         const sep = CSV_URL.includes('?') ? '&' : '?';
-        const res = await fetch(`${CSV_URL}${sep}t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) { status(' · built-in list'); return; }
+        const res = await fetch(`${CSV_URL}${sep}t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal });
+        if (!res.ok) { status(' · built-in list'); return false; }
         const rows = parseCSV(await res.text());
-        if (!rows.length) { status(' · built-in list'); return; }
+        if (!rows.length) { status(' · built-in list'); return false; }
         const merged = new Map(getBakedRoster().map(p => [p.name.toLowerCase(), p]));
         rows.forEach(r => merged.set(r.name.toLowerCase(), r)); // later rows = newer, so they win
         placedPlayers = buildLayout(Array.from(merged.values()));
         renderMap();
         status(' · live');
-      } catch (_) { status(' · built-in list'); }
+        return true;
+      } catch (_) { status(' · built-in list'); return false; }
+      finally { clearTimeout(timer); }
+    }
+
+    // Show nothing until the live data has arrived, so the map never flashes the old list first.
+    async function startLive() {
+      if (!CSV_URL) return;
+      const stage = document.getElementById('map-stage'), load = document.getElementById('loading');
+      stage.style.visibility = 'hidden';
+      load.style.display = 'flex';
+      const ok = await hydrateFromCSV();
+      if (!ok) { placedPlayers = buildLayout(getBakedRoster()); renderMap(); }
+      stage.style.visibility = 'visible';
+      load.style.display = 'none';
+      fitView();
     }
 
     function setupPointerNavigation() {
@@ -543,10 +562,11 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       try {
-        placedPlayers = buildLayout(getBakedRoster());
+        placedPlayers = CSV_URL ? [] : buildLayout(getBakedRoster());
         renderMap();
         fitView();
         setupPointerNavigation();
+        if (CSV_URL) document.getElementById('map-stage').style.visibility = 'hidden';
 
         document.querySelectorAll('#slotFilter .pill-btn').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -587,7 +607,7 @@
         document.getElementById('fitBtn').addEventListener('click', fitView);
         window.addEventListener('resize', fitView);
 
-        hydrateFromCSV();
+        startLive();
       } catch (err) {
         console.error('Map initialization error:', err);
       }
